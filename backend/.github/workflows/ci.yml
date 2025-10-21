@@ -1,0 +1,62 @@
+name: CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hubreach
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install
+        working-directory: backend
+        run: pnpm install
+      - name: Generate Prisma
+        working-directory: backend
+        run: pnpm prisma:generate
+      - name: Migrate
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hubreach?schema=public
+        run: pnpm migrate --name init
+      - name: Seed
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hubreach?schema=public
+        run: pnpm seed
+      - name: Lint
+        working-directory: backend
+        run: pnpm lint
+      - name: Test
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hubreach?schema=public
+          JWT_SECRET: testsecret
+        run: pnpm test
+      - name: Build
+        working-directory: backend
+        run: pnpm build
+
+
